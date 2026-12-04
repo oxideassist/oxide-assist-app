@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Найти проект (разархивировать, если загружен zip)
+        run: |
+          if [ -f project.zip ]; then
+            mkdir -p _src && unzip -q -o project.zip -d _src
+          fi
+          S=$(find . -name settings.gradle -not -path './.git/*' | head -1)
+          if [ -z "$S" ]; then echo "settings.gradle не найден"; exit 1; fi
+          echo "DIR=$(dirname "$S")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Сборка APK
+        run: |
+          cd "$DIR"
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/OxideAssist.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OxideAssist-apk
+          path: OxideAssist.apk
+
+      - name: Выложить APK в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: Oxide Assist v1.${{ github.run_number }}
+          files: OxideAssist.apk
